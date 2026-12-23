@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Tomato Live · Dispatch Radar</title>
+<style>
+  :root{
+    --bg:#0b0f14;--panel:#121821;--border:#1f2a38;--text:#e6edf3;--muted:#8b9bb4;
+    --accent:#ff5a36;--ok:#2ecc71;--warn:#f5a623;--info:#4da6ff;--batch:#b388ff;--bad:#ff4d6d;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:13px/1.4 ui-sans-serif,system-ui,-apple-system,sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--panel)}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--bad);box-shadow:0 0 8px var(--bad)}
+  .dot.live{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .links{display:flex;gap:10px;align-items:center}
+  .links a{color:var(--muted);text-decoration:none;border:1px solid var(--border);padding:4px 10px;border-radius:6px}
+  .links a:hover{color:var(--text);border-color:var(--info)}
+  .kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--panel)}
+  .kpi{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px}
+  .kpi .lbl{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+  .kpi .val{font-size:20px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+  .kpi.ok .val{color:var(--ok)}
+  .kpi.bad .val{color:var(--bad)}
+  .kpi.warn .val{color:var(--warn)}
+  .kpi.batch .val{color:var(--batch)}
+  main{flex:1;display:grid;grid-template-columns:1fr 340px;min-height:0}
+  .map-wrap{position:relative;min-width:0;min-height:0;background:radial-gradient(circle at center,#121a24 0%,#0b0f14 75%)}
+  canvas{display:block;width:100%;height:100%}
+  .legend{position:absolute;left:12px;bottom:12px;background:rgba(18,24,33,.9);border:1px solid var(--border);border-radius:8px;padding:8px 10px;display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+  .legend span{display:flex;align-items:center;gap:5px}
+  .sw{width:8px;height:8px;border-radius:50%;display:inline-block}
+  aside{border-left:1px solid var(--border);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+  .sec{padding:10px 12px;border-bottom:1px solid var(--border);font-weight:600;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em;display:flex;justify-content:space-between}
+  .list{overflow-y:auto;flex:1;padding:6px 10px;display:flex;flex-direction:column;gap:6px}
+  .item{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:7px 9px;font-size:12px}
+  .row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);font-size:11px}
+  .tag{font-size:10px;font-weight:600;padding:1px 6px;border-radius:4px;background:#1f2a38;color:var(--text)}
+  .tag.READY{background:rgba(245,166,35,.18);color:var(--warn)}
+  .tag.PICKED_UP{background:rgba(77,166,255,.18);color:var(--info)}
+  .tag.DELIVERED{background:rgba(46,204,113,.18);color:var(--ok)}
+  .tag.CANCELLED{background:rgba(255,77,109,.18);color:var(--bad)}
+  .tag.SURGE{background:rgba(255,90,54,.2);color:var(--accent)}
+  .empty{color:var(--muted);padding:12px;text-align:center}
+  @media(max-width:980px){
+    .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+    main{grid-template-columns:1fr;grid-template-rows:55% 45%}
+    aside{border-left:0;border-top:1px solid var(--border)}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span id="connDot" class="dot"></span>
+    <span>Tomato Live Dispatch Radar</span>
+    <span id="connTxt" class="mono">connecting</span>
+  </div>
+  <div class="links">
+    <span id="updatedTxt" class="mono">--</span>
+    <a href="/docs" target="_blank" rel="noreferrer">API Docs</a>
+    <a href="/metrics" target="_blank" rel="noreferrer">Metrics</a>
+  </div>
+</header>
+
+<section class="kpis">
+  <div class="kpi"><div class="lbl">Placed / Accepted</div><div class="val" id="kPrep">0 / 0</div></div>
+  <div class="kpi warn"><div class="lbl">Ready (Queue)</div><div class="val" id="kReady">0</div></div>
+  <div class="kpi"><div class="lbl">Picked Up</div><div class="val" id="kPicked">0</div></div>
+  <div class="kpi ok"><div class="lbl">Delivered</div><div class="val" id="kDeliv">0</div></div>
+  <div class="kpi"><div class="lbl">Riders Online</div><div class="val" id="kRiders">0</div></div>
+  <div class="kpi batch"><div class="lbl">Batched Orders</div><div class="val" id="kBatch">0</div></div>
+  <div class="kpi ok" id="kDupCard"><div class="lbl">Double Assign</div><div class="val" id="kDup">0</div></div>
+</section>
+
+<main>
+  <div class="map-wrap">
+    <canvas id="radar"></canvas>
+    <div class="legend">
+      <span><i class="sw" style="background:#ff5a36"></i>Restaurant</span>
+      <span><i class="sw" style="background:#2ecc71"></i>Rider Idle</span>
+      <span><i class="sw" style="background:#4da6ff"></i>Rider Busy</span>
+      <span><i class="sw" style="background:#b388ff"></i>Batched</span>
+      <span><i class="sw" style="background:#4b5563"></i>Offline</span>
+      <span><i class="sw" style="background:#f5a623"></i>Drop / Surge</span>
+    </div>
+  </div>
+  <aside>
+    <div class="sec"><span>Surge Cells</span><span id="surgeMax" class="mono">1.0x max</span></div>
+    <div id="surgeList" style="max-height:130px;overflow-y:auto;padding:6px 10px;display:flex;flex-direction:column;gap:5px;border-bottom:1px solid var(--border)"></div>
+    <div class="sec"><span>Live Order Events</span><span id="evCount" class="mono">0</span></div>
+    <div id="evList" class="list"></div>
+  </aside>
+</main>
+
+<script>
+const canvas=document.getElementById('radar');
+const ctx=canvas.getContext('2d');
+const els={
+  dot:document.getElementById('connDot'),
+  conn:document.getElementById('connTxt'),
+  upd:document.getElementById('updatedTxt'),
+  kPrep:document.getElementById('kPrep'),
+  kReady:document.getElementById('kReady'),
+  kPicked:document.getElementById('kPicked'),
+  kDeliv:document.getElementById('kDeliv'),
+  kRiders:document.getElementById('kRiders'),
+  kBatch:document.getElementById('kBatch'),
+  kDup:document.getElementById('kDup'),
+  kDupCard:document.getElementById('kDupCard'),
+  surgeMax:document.getElementById('surgeMax'),
+  surgeList:document.getElementById('surgeList'),
+  evCount:document.getElementById('evCount'),
+  evList:document.getElementById('evList'),
+};
+
+let state={
+  status_counts:{PLACED:0,ACCEPTED:0,READY:0,PICKED_UP:0,DELIVERED:0,CANCELLED:0},
+  batched_orders:0,
+  double_assignments:0,
+  riders:[],
+  restaurants:[],
+  active_orders:[],
+  surge_cells:[],
+  recent_events:[],
+};
+let refreshTimer=null;
+let liveFeed=[];
+
+function esc(s){
+  return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function shortId(id){
+  return id?String(id).slice(0,8):'--';
+}
+
+function resize(){
+  const dpr=window.devicePixelRatio||1;
+  const r=canvas.getBoundingClientRect();
+  canvas.width=Math.max(1,Math.floor(r.width*dpr));
+  canvas.height=Math.max(1,Math.floor(r.height*dpr));
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  draw();
+}
+
+function computeBounds(){
+  const pts=[];
+  for(const r of state.restaurants)if(Number.isFinite(r.lat)&&Number.isFinite(r.lng))pts.push([r.lat,r.lng]);
+  for(const rd of state.riders)if(Number.isFinite(rd.lat)&&Number.isFinite(rd.lng))pts.push([rd.lat,rd.lng]);
+  for(const o of state.active_orders)if(Number.isFinite(o.delivery_lat)&&Number.isFinite(o.delivery_lng))pts.push([o.delivery_lat,o.delivery_lng]);
+  if(pts.length===0)return{minLat:22.55,maxLat:22.60,minLng:88.34,maxLng:88.39};
+  let minLat=Infinity,maxLat=-Infinity,minLng=Infinity,maxLng=-Infinity;
+  for(const [lat,lng] of pts){
+    if(lat<minLat)minLat=lat;
+    if(lat>maxLat)maxLat=lat;
+    if(lng<minLng)minLng=lng;
+    if(lng>maxLng)maxLng=lng;
+  }
+  const padLat=Math.max(0.008,(maxLat-minLat)*0.15);
+  const padLng=Math.max(0.008,(maxLng-minLng)*0.15);
+  return{minLat:minLat-padLat,maxLat:maxLat+padLat,minLng:minLng-padLng,maxLng:maxLng+padLng};
+}
+
+function draw(){
+  const r=canvas.getBoundingClientRect();
+  const w=r.width,h=r.height;
+  ctx.clearRect(0,0,w,h);
+
+  ctx.strokeStyle='rgba(31,42,56,0.55)';
+  ctx.lineWidth=1;
+  for(let x=0;x<w;x+=48){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();}
+  for(let y=0;y<h;y+=48){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+
+  const b=computeBounds();
+  const proj=(lat,lng)=>[
+    ((lng-b.minLng)/(b.maxLng-b.minLng))*w,
+    h-((lat-b.minLat)/(b.maxLat-b.minLat))*h,
+  ];
+
+  const restMap=new Map(state.restaurants.map(x=>[x.id,x]));
+  const riderMap=new Map(state.riders.map(x=>[x.id,x]));
+
+  for(const sc of state.surge_cells){
+    if(sc.multiplier<=1)continue;
+    const parts=String(sc.cell).split(':').map(Number);
+    if(parts.length!==2||!Number.isFinite(parts[0])||!Number.isFinite(parts[1]))continue;
+    const [x1,y1]=proj(parts[0]*0.02,parts[1]*0.02);
+    const [x2,y2]=proj((parts[0]+1)*0.02,(parts[1]+1)*0.02);
+    const rx=Math.min(x1,x2),ry=Math.min(y1,y2),rw=Math.abs(x2-x1),rh=Math.abs(y2-y1);
+    const alpha=Math.min(0.28,0.08+(sc.multiplier-1)*0.16);
+    ctx.fillStyle=`rgba(255,90,54,${alpha})`;
+    ctx.fillRect(rx,ry,rw,rh);
+    ctx.strokeStyle='rgba(255,90,54,0.45)';
+    ctx.strokeRect(rx,ry,rw,rh);
+  }
+
+  for(const o of state.active_orders){
+    const [dx,dy]=proj(o.delivery_lat,o.delivery_lng);
+    const rest=restMap.get(o.restaurant_id);
+    const rd=o.rider_id?riderMap.get(o.rider_id):null;
+    if(rd&&Number.isFinite(rd.lat)&&Number.isFinite(rd.lng)){
+      const [rx,ry]=proj(rd.lat,rd.lng);
+      ctx.beginPath();
+      ctx.moveTo(rx,ry);
+      ctx.lineTo(dx,dy);
+      ctx.strokeStyle=o.batch_id?'rgba(179,136,255,0.45)':'rgba(77,166,255,0.35)';
+      ctx.lineWidth=1.2;
+      ctx.stroke();
+    }else if(rest){
+      const [sx,sy]=proj(rest.lat,rest.lng);
+      ctx.beginPath();
+      ctx.setLineDash([4,4]);
+      ctx.moveTo(sx,sy);
+      ctx.lineTo(dx,dy);
+      ctx.strokeStyle='rgba(245,166,35,0.35)';
+      ctx.lineWidth=1;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.beginPath();
+    ctx.arc(dx,dy,2.6,0,Math.PI*2);
+    ctx.fillStyle='#f5a623';
+    ctx.fill();
+  }
+
+  for(const rest of state.restaurants){
+    const [x,y]=proj(rest.lat,rest.lng);
+    ctx.fillStyle='#ff5a36';
+    ctx.fillRect(x-4,y-4,8,8);
+  }
+
+  for(const rd of state.riders){
+    if(!Number.isFinite(rd.lat)||!Number.isFinite(rd.lng))continue;
+    const [x,y]=proj(rd.lat,rd.lng);
+    let col='#4b5563';
+    if(rd.is_online){
+      col=rd.active_order_count>1?'#b388ff':rd.active_order_count>0?'#4da6ff':'#2ecc71';
+    }
+    ctx.beginPath();
+    ctx.arc(x,y,rd.is_online?4.2:3,0,Math.PI*2);
+    ctx.fillStyle=col;
+    ctx.fill();
+    if(rd.is_online){
+      ctx.strokeStyle='rgba(11,15,20,0.85)';
+      ctx.lineWidth=1;
+      ctx.stroke();
+    }
+  }
+}
+
+function render(){
+  const sc=state.status_counts||{};
+  els.kPrep.textContent=`${sc.PLACED||0} / ${sc.ACCEPTED||0}`;
+  els.kReady.textContent=String(sc.READY||0);
+  els.kPicked.textContent=String(sc.PICKED_UP||0);
+  els.kDeliv.textContent=String(sc.DELIVERED||0);
+  const online=state.riders.filter(r=>r.is_online).length;
+  els.kRiders.textContent=`${online}/${state.riders.length}`;
+  els.kBatch.textContent=String(state.batched_orders||0);
+  const dup=Number(state.double_assignments||0);
+  els.kDup.textContent=String(dup);
+  els.kDupCard.className=`kpi ${dup>0?'bad':'ok'}`;
+  els.upd.textContent=new Date(state.generated_at||Date.now()).toLocaleTimeString();
+
+  const maxS=Math.max(1,...(state.surge_cells||[]).map(c=>Number(c.multiplier||1)));
+  els.surgeMax.textContent=`${maxS.toFixed(2)}x max`;
+  const activeSurge=(state.surge_cells||[]).filter(c=>c.multiplier>1||c.waiting_orders>0);
+  els.surgeList.innerHTML=activeSurge.length===0
+    ?'<div class="empty">All cells nominal (1.0x)</div>'
+    :activeSurge.map(c=>`<div class="item"><div class="row"><span class="mono">${esc(c.cell)}</span><span class="tag SURGE">${Number(c.multiplier).toFixed(2)}x</span></div><div class="mono">waiting:${c.waiting_orders} free:${c.free_riders} ratio:${c.ratio}</div></div>`).join('');
+
+  const feed=liveFeed.length>0?liveFeed:(state.recent_events||[]);
+  els.evCount.textContent=String(feed.length);
+  els.evList.innerHTML=feed.length===0
+    ?'<div class="empty">No events yet</div>'
+    :feed.slice(0,40).map(e=>{
+      const status=e.to_status||e.status||'';
+      const label=e.event_type||e.type||'EVENT';
+      const ts=e.created_at||e.ts||'';
+      return `<div class="item"><div class="row"><strong>${esc(label)}</strong><span class="tag ${esc(status)}">${esc(status||'OPS')}</span></div><div class="row mono"><span>${esc(shortId(e.order_id||e.rider_id))}</span><span>${ts?esc(new Date(ts).toLocaleTimeString()):''}</span></div></div>`;
+    }).join('');
+
+  draw();
+}
+
+async function fetchSnapshot(){
+  try{
+    const res=await fetch('/api/ops/snapshot');
+    if(!res.ok)return;
+    state=await res.json();
+    if(liveFeed.length===0&&Array.isArray(state.recent_events)){
+      liveFeed=state.recent_events.slice(0,40);
+    }
+    render();
+  }catch{}
+}
+
+function scheduleRefresh(){
+  if(refreshTimer)return;
+  refreshTimer=setTimeout(()=>{
+    refreshTimer=null;
+    void fetchSnapshot();
+  },600);
+}
+
+function connectStream(){
+  const es=new EventSource('/api/ops/stream');
+  es.onopen=()=>{
+    els.dot.classList.add('live');
+    els.conn.textContent='live';
+  };
+  es.onerror=()=>{
+    els.dot.classList.remove('live');
+    els.conn.textContent='reconnecting';
+  };
+  es.addEventListener('ops',msg=>{
+    try{
+      const ev=JSON.parse(msg.data);
+      if(ev.type==='RIDER_LOC'){
+        const rd=state.riders.find(x=>x.id===ev.rider_id);
+        if(rd){
+          rd.lat=ev.lat;
+          rd.lng=ev.lng;
+          rd.is_online=true;
+          if(ev.active_count!==undefined)rd.active_order_count=ev.active_count;
+          draw();
+        }
+        return;
+      }
+      liveFeed.unshift(ev);
+      if(liveFeed.length>50)liveFeed.length=50;
+      render();
+      scheduleRefresh();
+    }catch{}
+  });
+}
+
+window.addEventListener('resize',resize);
+resize();
+void fetchSnapshot();
+setInterval(()=>void fetchSnapshot(),5000);
+connectStream();
+</script>
+</body>
+</html>

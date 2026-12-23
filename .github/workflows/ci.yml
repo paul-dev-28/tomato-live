@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: tomato
+          POSTGRES_PASSWORD: tomato_ci_password
+          POSTGRES_DB: tomato_live
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U tomato -d tomato_live"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    env:
+      NODE_ENV: test
+      HOST: 127.0.0.1
+      PORT: 3000
+      DATABASE_URL: postgres://tomato:tomato_ci_password@127.0.0.1:5432/tomato_live
+      REDIS_URL: redis://127.0.0.1:6379
+      JWT_SECRET: ci-test-jwt-secret-key-at-least-32-chars
+      JWT_EXPIRES_IN: 24h
+      PAYMENT_WEBHOOK_SECRET: ci-test-webhook-secret-key-at-least-32-chars
+      PAYMENT_WEBHOOK_TOLERANCE_SEC: 300
+      RIDER_OFFLINE_SEC: 60
+      HEARTBEAT_SWEEP_MS: 3000
+      LOCATION_FLUSH_MS: 10000
+      OFFER_TIMEOUT_SEC: 30
+      OUTBOX_POLL_MS: 500
+      LOG_LEVEL: warn
+      ENABLE_EVAL_HOOKS: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npx tsx src/db/migrate.ts
+      - run: npm test

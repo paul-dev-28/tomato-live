@@ -1,12 +1,8 @@
 node_modules
 dist
-coverage
 .git
-.github
 .env
 .env.*
 !.env.example
-tests
-*.md
+coverage
 *.log
-.DS_Store

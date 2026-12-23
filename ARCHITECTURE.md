@@ -1,45 +1,31 @@
-# Architecture — Tomato Live
+# Architecture Overview
 
-## System Overview
 ```mermaid
 flowchart LR
-    Client["Customers / Riders / Restaurants / Eval"] --> Caddy["Caddy 2 (TLS + flush_interval -1)"]
-    Caddy --> API["Fastify v5 API (REST + SSE + /docs)"]
-    API --> PG[("PostgreSQL 18\n(Source of Truth)")]
-    API --> Redis[("Redis 8.6+\n(GEO, Heartbeats, Pub/Sub, RL)")]
-    PG --> Outbox["Worker: Outbox Relay\n(FOR UPDATE SKIP LOCKED)"]
-    Outbox --> BullMQ["BullMQ 6 Queues\n(dispatch + 30s timeout)"]
-    BullMQ --> Dispatch["Worker: Dispatch & Timeout Consumers"]
-    Dispatch --> PG
-    Dispatch --> Redis
-    Redis -->|"Pub/Sub"| API
-    Sweeper["Worker: 3s Heartbeat Sweeper & 10s Cold Flush"] --> Redis
-    Sweeper --> PG
+  C[Customer / Restaurant / Rider] --> API[Fastify API]
+  R[Live Dispatch Radar /] --> API
+  API --> PG[(PostgreSQL 18)]
+  API --> RD[(Redis 8 GEO / Streams / PubSub)]
+  API --> AI[Gemini Tool Loop + Fallback]
+  W[Worker Process] --> PG
+  W --> RD
+  W --> Q[BullMQ Assign & Timeout Queues]
+  Q --> W
 ```
 
-## Core Concurrency Invariants
-1. **No synchronous dispatch:** `ACCEPTED -> READY` writes the status update and a `dispatch_outbox` row inside one ACID transaction.
-2. **At most one live offer per order:** Partial unique index `UNIQUE (order_id) WHERE status = 'PENDING'` on `dispatch_offers`.
-3. **Never exceed rider capacity:** DB check constraint `CHECK (active_order_count >= 0 AND active_order_count <= capacity)` on `riders`.
-4. **Deterministic lock ordering (deadlock prevention):** Atomic accept locks rows in strict order: `dispatch_offers` (`status='PENDING' AND expires_at > NOW()`) -> `orders` (`status='READY' AND rider_id IS NULL`) -> `riders` (`is_online=true AND active_order_count < capacity`).
-5. **Dual idempotency:** `idempotency_keys` UNIQUE `(user_id, idempotency_key)` + `request_hash`; `processed_webhooks` PK `event_id` + `timingSafeEqual` HMAC-SHA256 on raw bytes + timestamp window.
+## Concurrency & Correctness Invariants
 
-## Redis Keyspace
-| Key | Type | Purpose |
-| :--- | :--- | :--- |
-| `riders:geo` | Sorted Set (GEO) | Online riders (`GEOADD` / `GEOSEARCH`) |
-| `riders:heartbeat` | Sorted Set | Score = `last_seen_ms`; sweeper drops `< now - 60000` |
-| `rider:meta:{id}` | Hash | Latest position, EMA speed, capacity, active orders |
-| `surge:cell:{geohash}` | Hash | Rolling demand/supply pressure for surge factor |
-| `rl:{scope}:{id}` | ZSET / String | Lua sliding-window rate limits |
-| `track:order:{id}` | Pub/Sub + Stream | Live SSE fan-out and `Last-Event-ID` replay |
+1. **No double assignment**: `orders -> riders` lock ordering across state transitions and offer acceptance, backed by `uq_offers_one_pending_per_order` partial unique index and `chk_rider_capacity` (`0 <= active_order_count <= capacity`).
+2. **Fresh offer visibility**: Inside `processDispatch`, the `riders` row is locked `FOR UPDATE` first and pending-offer existence is queried in a subsequent statement so PostgreSQL `READ COMMITTED` evaluates against a fresh snapshot.
+3. **Outbox reliability**: Transitioning an order to `READY` or expiring an offer writes to `dispatch_outbox` inside the same database transaction. The worker claims rows with `FOR UPDATE SKIP LOCKED` and enqueues idempotent BullMQ `jobId`s.
+4. **Dual idempotency**:
+   - `POST /api/orders`: locks `(user_id, idempotency_key)` with canonical SHA-256 request hash; concurrent duplicates receive `409`, completed matches replay stored response with `idempotent-replay: true`, mismatched payloads return `409`.
+   - `POST /api/payments/webhook`: verifies raw bytes via `HMAC-SHA256` before body parsing, checks timestamp tolerance, and atomically inserts `event_id` into `processed_webhooks`.
+5. **Stale-rider eviction**: `sweepOfflineRiders` uses a single Redis Lua script comparing `ZSCORE` against cutoff before deleting from `riders:heartbeat` and `riders:geo`, preventing a concurrent GPS ping from being overwritten by a slow sweeper.
+6. **Fan-out efficiency**: `pubsub.ts` multiplexes all order and ops SSE connections over one `redisSub` connection, paired with Redis Stream `MAXLEN ~ 200` for `Last-Event-ID` gap recovery.
 
-## Location Scaling Math
-- **Target load (50k orders/day):** Peak ~7,500 orders/hr (~3,750–5,000 online riders). At 1 ping/5s = ~1,000 writes/sec.
-- **Strategy:** Hot writes hit Redis RAM (`GEOADD` + `ZADD`), cold state flushes in batches to PostgreSQL every 10s. Zero row-bloat/WAL thrashing on every GPS ping.
-- **10x city growth roadmap:** Shard Redis geo keys by city/H3 cell, ingest via Redis Streams/Kafka, store breadcrumbs in TimescaleDB/ClickHouse.
+## Batching & Surge Logic
 
-## Key Trade-offs
-- **PostgreSQL + Redis vs. MongoDB-only:** Harder relational modeling upfront, vastly stronger concurrency guarantees (`CHECK`, partial unique indexes, `FOR UPDATE SKIP LOCKED`).
-- **SSE vs. WebSockets:** Unidirectional updates match live tracking naturally, traverse HTTP/2 proxies effortlessly, and support `Last-Event-ID` reconnects cleanly.
-- **Single-VM Docker Compose vs. managed microservices:** Sub-ms localhost DB/Redis RTT, zero cold starts, zero NAT/ALB fees, predictable uptime past 31 Jan 2027.
+- **Batching (`batching.ts`)**: Allows up to 2 active orders per rider when pickup spread and route detour stay within `1.5 km` and `2.5 km` respectively. Idle riders are preferred under normal load (`+0.6 km` to `+1.0 km` penalty on busy riders); under surge (`>= 1.25x`), same-hub pickups get a `-0.4 km` affinity bonus.
+- **Surge (`surge.ts`)**: Computed per `0.02°` grid cell (`waiting READY / max(1, free riders)`), cached in Redis with a 120s TTL, widening dispatch search radii from `[2,4,7,12] km` to `[3,6,10,15] km` at `>= 1.5x`.
+- **Rate limiting (`ratelimit.ts`)**: Sliding-window Lua counter keyed per rider/user/IP depending on route scope so NAT bursts don't falsely throttle unrelated actors.
