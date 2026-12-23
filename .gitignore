@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+pgdata/
+redisdata/
+*.dump
+*.sql.gz
+.vscode/
+.idea/

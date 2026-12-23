@@ -1,0 +1,12 @@
+{$DOMAIN:localhost} {
+	@sse path /api/orders/*/track
+	handle @sse {
+		reverse_proxy api:3000 {
+			flush_interval -1
+		}
+	}
+	handle {
+		encode zstd gzip
+		reverse_proxy api:3000
+	}
+}
