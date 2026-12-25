@@ -1,121 +1,418 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>Tomato Live · Dispatch Radar</title>
+<title>Tomato · Dispatch</title>
 <style>
   :root{
-    --bg:#0b0f14;--panel:#121821;--border:#1f2a38;--text:#e6edf3;--muted:#8b9bb4;
-    --accent:#ff5a36;--ok:#2ecc71;--warn:#f5a623;--info:#4da6ff;--batch:#b388ff;--bad:#ff4d6d;
+    --bg:#0d1117;
+    --canvas:#0a0e14;
+    --surface:#161b22;
+    --surface-hover:#1c222b;
+    --border:#262d38;
+    --border-subtle:#1e242e;
+    --text:#f0f6fc;
+    --text-2:#8b949e;
+    --text-3:#656d76;
+    --primary:#2563EB;
+    --primary-soft:rgba(37,99,235,0.14);
+    --primary-line:#3b82f6;
+    --primary-head:#93c5fd;
+    --ok:#10b981;
+    --ok-soft:rgba(16,185,129,0.12);
+    --warn:#f59e0b;
+    --warn-soft:rgba(245,158,11,0.13);
+    --batch:#8b5cf6;
+    --batch-soft:rgba(139,92,246,0.14);
+    --batch-head:#c4b5fd;
+    --bad:#f43f5e;
+    --bad-soft:rgba(244,63,94,0.14);
+    --hub:#f97316;
+    --grid-dot:rgba(148,163,184,0.11);
+    --ring:rgba(148,163,184,0.08);
+    --ring-txt:rgba(139,148,158,0.55);
+    --halo-glow:rgba(37,99,235,0.09);
+    --tooltip-bg:rgba(22,27,34,0.94);
+    --tooltip-shadow:0 12px 32px rgba(0,0,0,0.48);
+  }
+  [data-theme="light"]{
+    --bg:#f8fafc;
+    --canvas:#f4f7fb;
+    --surface:#ffffff;
+    --surface-hover:#f1f5f9;
+    --border:#e2e8f0;
+    --border-subtle:#edf2f7;
+    --text:#0f172a;
+    --text-2:#64748b;
+    --text-3:#94a3b8;
+    --primary:#2563EB;
+    --primary-soft:rgba(37,99,235,0.09);
+    --primary-line:#2563EB;
+    --primary-head:#1d4ed8;
+    --ok:#059669;
+    --ok-soft:rgba(5,150,105,0.10);
+    --warn:#d97706;
+    --warn-soft:rgba(217,119,6,0.10);
+    --batch:#7c3aed;
+    --batch-soft:rgba(124,58,237,0.10);
+    --batch-head:#6d28d9;
+    --bad:#e11d48;
+    --bad-soft:rgba(225,29,72,0.10);
+    --hub:#ea580c;
+    --grid-dot:rgba(15,23,42,0.08);
+    --ring:rgba(15,23,42,0.065);
+    --ring-txt:rgba(100,116,139,0.75);
+    --halo-glow:rgba(37,99,235,0.055);
+    --tooltip-bg:rgba(255,255,255,0.96);
+    --tooltip-shadow:0 10px 28px rgba(15,23,42,0.12);
   }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);font:13px/1.4 ui-sans-serif,system-ui,-apple-system,sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
-  header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--panel)}
-  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px}
-  .dot{width:9px;height:9px;border-radius:50%;background:var(--bad);box-shadow:0 0 8px var(--bad)}
-  .dot.live{background:var(--ok);box-shadow:0 0 8px var(--ok)}
-  .links{display:flex;gap:10px;align-items:center}
-  .links a{color:var(--muted);text-decoration:none;border:1px solid var(--border);padding:4px 10px;border-radius:6px}
-  .links a:hover{color:var(--text);border-color:var(--info)}
-  .kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--panel)}
-  .kpi{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px}
-  .kpi .lbl{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
-  .kpi .val{font-size:20px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
-  .kpi.ok .val{color:var(--ok)}
-  .kpi.bad .val{color:var(--bad)}
-  .kpi.warn .val{color:var(--warn)}
-  .kpi.batch .val{color:var(--batch)}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font:13px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-variant-numeric:tabular-nums}
+  .num{font-variant-numeric:tabular-nums}
+
+  header{
+    height:52px;
+    flex-shrink:0;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:0 18px;
+    background:var(--surface);
+    border-bottom:1px solid var(--border);
+  }
+  .brand{display:flex;align-items:center;gap:10px;min-width:0}
+  .logo{width:22px;height:22px;flex-shrink:0;display:grid;place-items:center;border-radius:6px;background:var(--primary);color:#fff}
+  .brand-name{font-weight:600;font-size:14px;letter-spacing:-0.015em;color:var(--text)}
+  .slash{color:var(--text-3);font-weight:400;margin:0 1px}
+  .brand-sub{font-size:14px;font-weight:400;color:var(--text-2);letter-spacing:-0.01em}
+  .status-pill{
+    display:inline-flex;align-items:center;gap:6px;
+    height:22px;padding:0 8px;margin-left:6px;
+    border-radius:999px;font-size:11px;font-weight:500;
+    background:var(--surface-hover);color:var(--text-2);
+    border:1px solid var(--border);
+  }
+  .status-dot{width:6px;height:6px;border-radius:50%;background:var(--warn)}
+  .status-pill.live{color:var(--ok);background:var(--ok-soft);border-color:transparent}
+  .status-pill.live .status-dot{background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+  .status-pill.offline{color:var(--bad);background:var(--bad-soft);border-color:transparent}
+  .status-pill.offline .status-dot{background:var(--bad)}
+
+  .actions{display:flex;align-items:center;gap:8px}
+  .clock{font-size:11.5px;color:var(--text-3);margin-right:4px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    height:30px;padding:0 11px;
+    border:1px solid var(--border);border-radius:6px;
+    background:var(--surface);color:var(--text-2);
+    font-size:12px;font-weight:500;text-decoration:none;cursor:pointer;
+    transition:background .15s,color .15s,border-color .15s;
+  }
+  .btn:hover{background:var(--surface-hover);color:var(--text);border-color:var(--text-3)}
+  .btn-icon{width:30px;padding:0}
+  .btn-primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  .btn-primary:hover{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
+
+  .summary{
+    flex-shrink:0;
+    display:grid;
+    grid-template-columns:repeat(7,minmax(0,1fr));
+    background:var(--surface);
+    border-bottom:1px solid var(--border);
+  }
+  .metric{
+    padding:11px 16px;
+    border-right:1px solid var(--border-subtle);
+    min-width:0;
+  }
+  .metric:last-child{border-right:0}
+  .m-label{
+    font-size:11.5px;font-weight:500;color:var(--text-2);
+    display:flex;align-items:center;justify-content:space-between;gap:6px;
+  }
+  .m-val{
+    margin-top:3px;
+    font-size:20px;font-weight:600;line-height:1.15;
+    letter-spacing:-0.025em;color:var(--text);
+  }
+  .m-val .dim{color:var(--text-3);font-weight:400;font-size:15px}
+  .m-sub{margin-top:2px;font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .metric.is-warn .m-val{color:var(--warn)}
+  .metric.is-blue .m-val{color:var(--primary-line)}
+  .metric.is-batch .m-val{color:var(--batch)}
+  .metric.is-ok .m-val{color:var(--ok)}
+  .metric.is-bad{background:var(--bad-soft)}
+  .metric.is-bad .m-val,.metric.is-bad .m-label{color:var(--bad)}
+
   main{flex:1;display:grid;grid-template-columns:1fr 340px;min-height:0}
-  .map-wrap{position:relative;min-width:0;min-height:0;background:radial-gradient(circle at center,#121a24 0%,#0b0f14 75%)}
+  .stage{position:relative;min-width:0;min-height:0;background:var(--canvas);overflow:hidden}
   canvas{display:block;width:100%;height:100%}
-  .legend{position:absolute;left:12px;bottom:12px;background:rgba(18,24,33,.9);border:1px solid var(--border);border-radius:8px;padding:8px 10px;display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
-  .legend span{display:flex;align-items:center;gap:5px}
-  .sw{width:8px;height:8px;border-radius:50%;display:inline-block}
-  aside{border-left:1px solid var(--border);background:var(--panel);display:flex;flex-direction:column;min-height:0}
-  .sec{padding:10px 12px;border-bottom:1px solid var(--border);font-weight:600;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em;display:flex;justify-content:space-between}
-  .list{overflow-y:auto;flex:1;padding:6px 10px;display:flex;flex-direction:column;gap:6px}
-  .item{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:7px 9px;font-size:12px}
-  .row{display:flex;justify-content:space-between;gap:8px;align-items:center}
-  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);font-size:11px}
-  .tag{font-size:10px;font-weight:600;padding:1px 6px;border-radius:4px;background:#1f2a38;color:var(--text)}
-  .tag.READY{background:rgba(245,166,35,.18);color:var(--warn)}
-  .tag.PICKED_UP{background:rgba(77,166,255,.18);color:var(--info)}
-  .tag.DELIVERED{background:rgba(46,204,113,.18);color:var(--ok)}
-  .tag.CANCELLED{background:rgba(255,77,109,.18);color:var(--bad)}
-  .tag.SURGE{background:rgba(255,90,54,.2);color:var(--accent)}
-  .empty{color:var(--muted);padding:12px;text-align:center}
-  @media(max-width:980px){
-    .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
-    main{grid-template-columns:1fr;grid-template-rows:55% 45%}
+
+  .scale-bar{
+    position:absolute;right:16px;bottom:14px;
+    display:flex;align-items:center;gap:6px;
+    pointer-events:none;color:var(--text-3);font-size:10px;
+  }
+  .scale-line{height:5px;border:1px solid var(--text-3);border-top:0;opacity:.65}
+
+  .empty-map{
+    position:absolute;inset:0;display:grid;place-items:center;
+    pointer-events:none;color:var(--text-3);font-size:12px;letter-spacing:-0.005em;
+  }
+  .empty-map.hidden{display:none}
+
+  .tooltip{
+    position:absolute;pointer-events:none;z-index:20;
+    min-width:168px;max-width:240px;
+    padding:9px 11px;border-radius:6px;
+    background:var(--tooltip-bg);
+    border:1px solid var(--border);
+    box-shadow:var(--tooltip-shadow);
+    backdrop-filter:blur(10px);
+    opacity:0;transform:translateY(3px);
+    transition:opacity .12s ease,transform .12s ease;
+  }
+  .tooltip.show{opacity:1;transform:translateY(0)}
+  .tt-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;font-size:12px;color:var(--text)}
+  .tt-meta{margin-top:4px;display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--text-2)}
+  .tt-row{display:flex;justify-content:space-between;gap:12px}
+
+  aside{
+    border-left:1px solid var(--border);
+    background:var(--surface);
+    display:flex;flex-direction:column;min-height:0;
+  }
+  .panel-head{
+    height:38px;flex-shrink:0;
+    padding:0 14px;
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    border-bottom:1px solid var(--border-subtle);
+  }
+  .panel-title{font-size:12px;font-weight:600;color:var(--text);letter-spacing:-0.01em}
+  .panel-meta{font-size:11px;color:var(--text-3)}
+  .panel-meta.warn{color:var(--warn);font-weight:500}
+  .panel-meta.bad{color:var(--bad);font-weight:600}
+
+  .zones{
+    flex-shrink:0;
+    max-height:142px;overflow-y:auto;
+    border-bottom:1px solid var(--border);
+  }
+  .zone-row{
+    padding:9px 14px;
+    border-bottom:1px solid var(--border-subtle);
+  }
+  .zone-row:last-child{border-bottom:0}
+  .zone-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .zone-id{font-size:11.5px;font-weight:500;color:var(--text)}
+  .zone-bar{height:3px;border-radius:99px;background:var(--border-subtle);margin:6px 0 5px;overflow:hidden}
+  .zone-fill{height:100%;border-radius:99px;background:var(--primary);transition:width .35s ease}
+  .zone-fill.warn{background:var(--warn)}
+  .zone-fill.bad{background:var(--bad)}
+  .zone-stats{font-size:11px;color:var(--text-3);display:flex;justify-content:space-between}
+
+  .tabs{
+    display:inline-flex;padding:2px;border-radius:6px;
+    background:var(--surface-hover);border:1px solid var(--border-subtle);
+  }
+  .tab{
+    border:0;background:transparent;color:var(--text-2);
+    font:500 11px/1 Inter,ui-sans-serif,system-ui,sans-serif;
+    padding:4px 8px;border-radius:4px;cursor:pointer;
+    transition:background .12s,color .12s;
+  }
+  .tab.active{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,0.12)}
+
+  .feed{flex:1;overflow-y:auto;min-height:0}
+  .feed::-webkit-scrollbar,.zones::-webkit-scrollbar{width:6px}
+  .feed::-webkit-scrollbar-thumb,.zones::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px}
+  .ev-row{
+    display:grid;grid-template-columns:10px 1fr auto;gap:10px;align-items:start;
+    padding:9px 14px;
+    border-bottom:1px solid var(--border-subtle);
+    transition:background .12s;
+  }
+  .ev-row:hover{background:var(--surface-hover)}
+  .ev-dot{width:6px;height:6px;border-radius:50%;margin-top:5px;background:var(--text-3)}
+  .ev-dot.blue{background:var(--primary-line)}
+  .ev-dot.ok{background:var(--ok)}
+  .ev-dot.warn{background:var(--warn)}
+  .ev-dot.batch{background:var(--batch)}
+  .ev-dot.bad{background:var(--bad)}
+  .ev-title{font-size:12.5px;font-weight:500;color:var(--text);line-height:1.3}
+  .ev-sub{margin-top:2px;font-size:11px;color:var(--text-3);display:flex;align-items:center;gap:6px}
+  .ev-right{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+  .ev-time{font-size:10.5px;color:var(--text-3)}
+
+  .pill{
+    display:inline-flex;align-items:center;
+    height:18px;padding:0 6px;border-radius:4px;
+    font-size:10.5px;font-weight:500;letter-spacing:0.005em;
+    background:var(--surface-hover);color:var(--text-2);
+  }
+  .pill.blue{background:var(--primary-soft);color:var(--primary-line)}
+  .pill.ok{background:var(--ok-soft);color:var(--ok)}
+  .pill.warn{background:var(--warn-soft);color:var(--warn)}
+  .pill.batch{background:var(--batch-soft);color:var(--batch)}
+  .pill.bad{background:var(--bad-soft);color:var(--bad)}
+
+  .empty-rail{padding:18px 14px;font-size:12px;color:var(--text-3);text-align:center}
+
+  @media(max-width:1040px){
+    .summary{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .metric{border-bottom:1px solid var(--border-subtle)}
+    main{grid-template-columns:1fr;grid-template-rows:54% 46%}
     aside{border-left:0;border-top:1px solid var(--border)}
+  }
+  @media(max-width:640px){
+    .summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .brand-sub,.slash,.clock{display:none}
   }
 </style>
 </head>
 <body>
 <header>
   <div class="brand">
-    <span id="connDot" class="dot"></span>
-    <span>Tomato Live Dispatch Radar</span>
-    <span id="connTxt" class="mono">connecting</span>
+    <div class="logo" aria-hidden="true">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+        <path d="M2.5 11.5C4.5 5.5 11.5 5.5 13.5 11.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="8" cy="4.2" r="1.7" fill="currentColor"/>
+        <circle cx="2.5" cy="11.5" r="1.5" fill="currentColor"/>
+        <circle cx="13.5" cy="11.5" r="1.5" fill="currentColor"/>
+      </svg>
+    </div>
+    <span class="brand-name">Tomato</span>
+    <span class="slash">/</span>
+    <span class="brand-sub">Dispatch</span>
+    <span id="connPill" class="status-pill"><i class="status-dot"></i><span id="connTxt">Connecting</span></span>
   </div>
-  <div class="links">
-    <span id="updatedTxt" class="mono">--</span>
-    <a href="/docs" target="_blank" rel="noreferrer">API Docs</a>
-    <a href="/metrics" target="_blank" rel="noreferrer">Metrics</a>
+  <div class="actions">
+    <span id="clockTxt" class="clock mono">--:--:--</span>
+    <button id="themeBtn" class="btn btn-icon" type="button" title="Toggle light/dark theme" aria-label="Toggle theme"></button>
+    <a class="btn" href="/docs" target="_blank" rel="noreferrer">API docs</a>
+    <a class="btn" href="/metrics" target="_blank" rel="noreferrer">Metrics</a>
   </div>
 </header>
 
-<section class="kpis">
-  <div class="kpi"><div class="lbl">Placed / Accepted</div><div class="val" id="kPrep">0 / 0</div></div>
-  <div class="kpi warn"><div class="lbl">Ready (Queue)</div><div class="val" id="kReady">0</div></div>
-  <div class="kpi"><div class="lbl">Picked Up</div><div class="val" id="kPicked">0</div></div>
-  <div class="kpi ok"><div class="lbl">Delivered</div><div class="val" id="kDeliv">0</div></div>
-  <div class="kpi"><div class="lbl">Riders Online</div><div class="val" id="kRiders">0</div></div>
-  <div class="kpi batch"><div class="lbl">Batched Orders</div><div class="val" id="kBatch">0</div></div>
-  <div class="kpi ok" id="kDupCard"><div class="lbl">Double Assign</div><div class="val" id="kDup">0</div></div>
+<section class="summary">
+  <div class="metric" id="mPrep"><div class="m-label">Pending</div><div class="m-val num" id="kPrep">0 <span class="dim">/ 0</span></div><div class="m-sub">placed / accepted</div></div>
+  <div class="metric" id="mReady"><div class="m-label">Queued</div><div class="m-val num" id="kReady">0</div><div class="m-sub">awaiting rider</div></div>
+  <div class="metric" id="mPicked"><div class="m-label">In transit</div><div class="m-val num" id="kPicked">0</div><div class="m-sub">picked up</div></div>
+  <div class="metric" id="mDeliv"><div class="m-label">Delivered</div><div class="m-val num" id="kDeliv">0</div><div class="m-sub">completed orders</div></div>
+  <div class="metric"><div class="m-label">Fleet online</div><div class="m-val num" id="kRiders">0 <span class="dim">/ 0</span></div><div class="m-sub" id="kBusySub">0 active riders</div></div>
+  <div class="metric" id="mBatch"><div class="m-label">Batched</div><div class="m-val num" id="kBatch">0</div><div class="m-sub">paired routes</div></div>
+  <div class="metric" id="mDup"><div class="m-label">Conflicts</div><div class="m-val num" id="kDup">0</div><div class="m-sub">double assignments</div></div>
 </section>
 
 <main>
-  <div class="map-wrap">
+  <div class="stage" id="stage">
     <canvas id="radar"></canvas>
-    <div class="legend">
-      <span><i class="sw" style="background:#ff5a36"></i>Restaurant</span>
-      <span><i class="sw" style="background:#2ecc71"></i>Rider Idle</span>
-      <span><i class="sw" style="background:#4da6ff"></i>Rider Busy</span>
-      <span><i class="sw" style="background:#b388ff"></i>Batched</span>
-      <span><i class="sw" style="background:#4b5563"></i>Offline</span>
-      <span><i class="sw" style="background:#f5a623"></i>Drop / Surge</span>
-    </div>
+    <div id="emptyMap" class="empty-map hidden">Waiting for live fleet telemetry</div>
+    <div class="scale-bar"><div id="scaleLine" class="scale-line" style="width:72px"></div><span id="scaleTxt" class="mono">1 km</span></div>
+    <div id="tooltip" class="tooltip"></div>
   </div>
   <aside>
-    <div class="sec"><span>Surge Cells</span><span id="surgeMax" class="mono">1.0x max</span></div>
-    <div id="surgeList" style="max-height:130px;overflow-y:auto;padding:6px 10px;display:flex;flex-direction:column;gap:5px;border-bottom:1px solid var(--border)"></div>
-    <div class="sec"><span>Live Order Events</span><span id="evCount" class="mono">0</span></div>
-    <div id="evList" class="list"></div>
+    <div class="panel-head">
+      <span class="panel-title">Demand zones</span>
+      <span id="surgeMax" class="panel-meta mono">1.00x peak</span>
+    </div>
+    <div id="surgeList" class="zones"></div>
+    <div class="panel-head">
+      <span class="panel-title">Activity</span>
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-filter="all" type="button">All</button>
+        <button class="tab" data-filter="dispatch" type="button">Dispatch</button>
+        <button class="tab" data-filter="orders" type="button">Orders</button>
+      </div>
+    </div>
+    <div id="evList" class="feed"></div>
   </aside>
 </main>
 
 <script>
+const root=document.documentElement;
 const canvas=document.getElementById('radar');
+const stage=document.getElementById('stage');
 const ctx=canvas.getContext('2d');
 const els={
-  dot:document.getElementById('connDot'),
-  conn:document.getElementById('connTxt'),
-  upd:document.getElementById('updatedTxt'),
+  connPill:document.getElementById('connPill'),
+  connTxt:document.getElementById('connTxt'),
+  clockTxt:document.getElementById('clockTxt'),
+  themeBtn:document.getElementById('themeBtn'),
   kPrep:document.getElementById('kPrep'),
   kReady:document.getElementById('kReady'),
   kPicked:document.getElementById('kPicked'),
   kDeliv:document.getElementById('kDeliv'),
   kRiders:document.getElementById('kRiders'),
+  kBusySub:document.getElementById('kBusySub'),
   kBatch:document.getElementById('kBatch'),
   kDup:document.getElementById('kDup'),
-  kDupCard:document.getElementById('kDupCard'),
+  mReady:document.getElementById('mReady'),
+  mPicked:document.getElementById('mPicked'),
+  mBatch:document.getElementById('mBatch'),
+  mDup:document.getElementById('mDup'),
   surgeMax:document.getElementById('surgeMax'),
   surgeList:document.getElementById('surgeList'),
-  evCount:document.getElementById('evCount'),
   evList:document.getElementById('evList'),
+  emptyMap:document.getElementById('emptyMap'),
+  scaleLine:document.getElementById('scaleLine'),
+  scaleTxt:document.getElementById('scaleTxt'),
+  tooltip:document.getElementById('tooltip'),
 };
+
+const SUN='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>';
+const MOON='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+
+function applyTheme(t){
+  root.setAttribute('data-theme',t);
+  els.themeBtn.innerHTML=t==='dark'?SUN:MOON;
+  localStorage.setItem('tomato-theme',t);
+  readColors();
+}
+let C={};
+function readColors(){
+  const s=getComputedStyle(root);
+  const g=k=>s.getPropertyValue(k).trim();
+  const dark=root.getAttribute('data-theme')!=='light';
+  C={
+    dark,
+    canvas:g('--canvas'),
+    primary:g('--primary-line'),
+    primaryHead:g('--primary-head'),
+    ok:g('--ok'),
+    warn:g('--warn'),
+    batch:g('--batch'),
+    batchHead:g('--batch-head'),
+    bad:g('--bad'),
+    hub:g('--hub'),
+    dot:g('--grid-dot'),
+    ring:g('--ring'),
+    ringTxt:g('--ring-txt'),
+    haloGlow:g('--halo-glow'),
+    offline:dark?'#475569':'#cbd5e1',
+    routeIdle:dark?'rgba(59,130,246,0.16)':'rgba(37,99,235,0.14)',
+    routeCore:dark?'rgba(96,165,250,0.42)':'rgba(37,99,235,0.36)',
+    batchHalo:dark?'rgba(139,92,246,0.18)':'rgba(124,58,237,0.14)',
+    batchCore:dark?'rgba(167,139,250,0.48)':'rgba(124,58,237,0.40)',
+    queueLine:dark?'rgba(245,158,11,0.34)':'rgba(217,119,6,0.38)',
+    prepLine:dark?'rgba(139,148,158,0.18)':'rgba(100,116,139,0.20)',
+    riderStroke:dark?'#0a0e14':'#f4f7fb',
+  };
+}
+applyTheme(localStorage.getItem('tomato-theme')||'dark');
+els.themeBtn.addEventListener('click',()=>applyTheme(root.getAttribute('data-theme')==='dark'?'light':'dark'));
 
 let state={
   status_counts:{PLACED:0,ACCEPTED:0,READY:0,PICKED_UP:0,DELIVERED:0,CANCELLED:0},
@@ -127,30 +424,114 @@ let state={
   surge_cells:[],
   recent_events:[],
 };
-let refreshTimer=null;
 let liveFeed=[];
+let activeFilter='all';
+let refreshTimer=null;
+let reconnectTimer=null;
+let es=null;
+let lastFrame=performance.now();
+let viewW=1,viewH=1;
+const riderAnim=new Map();
+const ripples=[];
+const hitTargets=[];
+const pointer={x:-999,y:-999,inside:false};
+const cam={minLat:22.55,maxLat:22.60,minLng:88.34,maxLng:88.39,ready:false};
 
 function esc(s){
   return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
-
-function shortId(id){
-  return id?String(id).slice(0,8):'--';
+function shortId(id){return id?String(id).slice(0,8):'--'}
+function idHash(id){
+  let h=0;
+  const s=String(id||'');
+  for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;
+  return h;
+}
+function fmtEta(sec){
+  if(!Number.isFinite(sec)||sec<=0)return null;
+  const s=Math.round(sec);
+  return s>=60?`${Math.floor(s/60)}m ${String(s%60).padStart(2,'0')}s`:`${s}s`;
+}
+function fmtTime(ts){
+  if(!ts)return'';
+  const d=new Date(ts);
+  if(Number.isNaN(d.getTime()))return'';
+  return d.toLocaleTimeString([],{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
 }
 
-function resize(){
-  const dpr=window.devicePixelRatio||1;
-  const r=canvas.getBoundingClientRect();
-  canvas.width=Math.max(1,Math.floor(r.width*dpr));
-  canvas.height=Math.max(1,Math.floor(r.height*dpr));
-  ctx.setTransform(dpr,0,0,dpr,0,0);
-  draw();
+function setConn(kind,text){
+  els.connPill.className=`status-pill${kind?' '+kind:''}`;
+  els.connTxt.textContent=text;
 }
 
-function computeBounds(){
+const DISPATCH_EVENTS=new Set(['OFFER_CREATED','OFFER_ACCEPTED','OFFER_REJECTED','OFFER_EXPIRED','RIDER_ASSIGNED','ORDER_BATCHED','NO_RIDER_AVAILABLE','OFFER_TIMEOUT_REDISPATCH']);
+const ORDER_EVENTS=new Set(['ORDER_PLACED','PAYMENT_SUCCEEDED','STATUS_CHANGED','ORDER_CANCELLED']);
+
+function humanizeEvent(e){
+  const t=String(e.event_type||e.type||'EVENT');
+  const st=String(e.to_status||e.status||'');
+  if(t==='ORDER_PLACED')return{title:'Order placed',pill:'New',tone:'',cat:'orders'};
+  if(t==='PAYMENT_SUCCEEDED')return{title:'Payment verified',pill:'Paid',tone:'ok',cat:'orders'};
+  if(t==='STATUS_CHANGED'){
+    if(st==='ACCEPTED')return{title:'Kitchen accepted',pill:'Accepted',tone:'blue',cat:'orders'};
+    if(st==='READY')return{title:'Ready for pickup',pill:'Ready',tone:'warn',cat:'orders'};
+    if(st==='PICKED_UP')return{title:'Out for delivery',pill:'En route',tone:'blue',cat:'orders'};
+    if(st==='DELIVERED')return{title:'Order delivered',pill:'Delivered',tone:'ok',cat:'orders'};
+    if(st==='CANCELLED')return{title:'Order cancelled',pill:'Cancelled',tone:'bad',cat:'orders'};
+    return{title:'Status updated',pill:st||'Update',tone:'',cat:'orders'};
+  }
+  if(t==='OFFER_CREATED')return{title:'Offer dispatched',pill:'Offer',tone:'blue',cat:'dispatch'};
+  if(t==='OFFER_ACCEPTED')return{title:'Rider accepted',pill:'Accepted',tone:'ok',cat:'dispatch'};
+  if(t==='OFFER_REJECTED')return{title:'Offer declined',pill:'Declined',tone:'warn',cat:'dispatch'};
+  if(t==='OFFER_EXPIRED')return{title:'Offer timed out',pill:'Expired',tone:'bad',cat:'dispatch'};
+  if(t==='RIDER_ASSIGNED')return{title:'Rider assigned',pill:'Assigned',tone:'blue',cat:'dispatch'};
+  if(t==='ORDER_BATCHED')return{title:'Route batched',pill:'Batched',tone:'batch',cat:'dispatch'};
+  if(t==='NO_RIDER_AVAILABLE')return{title:'Searching nearby fleet',pill:'Retry',tone:'warn',cat:'dispatch'};
+  if(t==='OFFER_TIMEOUT_REDISPATCH')return{title:'Redispatching order',pill:'Retry',tone:'warn',cat:'dispatch'};
+  const clean=t.toLowerCase().replace(/_/g,' ');
+  return{title:clean.charAt(0).toUpperCase()+clean.slice(1),pill:st||'Event',tone:'',cat:DISPATCH_EVENTS.has(t)?'dispatch':ORDER_EVENTS.has(t)?'orders':'all'};
+}
+
+function syncRiderTargets(){
+  const alive=new Set();
+  for(const rd of state.riders){
+    alive.add(rd.id);
+    if(!Number.isFinite(rd.lat)||!Number.isFinite(rd.lng))continue;
+    let a=riderAnim.get(rd.id);
+    if(!a){
+      a={lat:rd.lat,lng:rd.lng,tLat:rd.lat,tLng:rd.lng,vx:0,vy:0,trail:[]};
+      riderAnim.set(rd.id,a);
+    }else{
+      const jump=Math.hypot(rd.lat-a.tLat,rd.lng-a.tLng);
+      if(jump>0.04){
+        a.lat=rd.lat;a.lng=rd.lng;a.trail=[];
+      }else if(jump>0.000035){
+        a.trail.push([a.tLat,a.tLng]);
+        if(a.trail.length>8)a.trail.shift();
+      }
+      a.tLat=rd.lat;a.tLng=rd.lng;
+    }
+  }
+  for(const id of riderAnim.keys()){
+    if(!alive.has(id))riderAnim.delete(id);
+  }
+}
+
+function spawnRipple(lat,lng,color,maxR=34){
+  if(!Number.isFinite(lat)||!Number.isFinite(lng))return;
+  ripples.push({lat,lng,color,maxR,born:performance.now(),dur:950});
+  if(ripples.length>24)ripples.shift();
+}
+
+function targetBounds(){
   const pts=[];
   for(const r of state.restaurants)if(Number.isFinite(r.lat)&&Number.isFinite(r.lng))pts.push([r.lat,r.lng]);
-  for(const rd of state.riders)if(Number.isFinite(rd.lat)&&Number.isFinite(rd.lng))pts.push([rd.lat,rd.lng]);
+  for(const rd of state.riders){
+    if(rd.is_online&&Number.isFinite(rd.lat)&&Number.isFinite(rd.lng))pts.push([rd.lat,rd.lng]);
+  }
+  if(pts.length===0){
+    for(const rd of state.riders)if(Number.isFinite(rd.lat)&&Number.isFinite(rd.lng))pts.push([rd.lat,rd.lng]);
+  }
   for(const o of state.active_orders)if(Number.isFinite(o.delivery_lat)&&Number.isFinite(o.delivery_lng))pts.push([o.delivery_lat,o.delivery_lng]);
   if(pts.length===0)return{minLat:22.55,maxLat:22.60,minLng:88.34,maxLng:88.39};
   let minLat=Infinity,maxLat=-Infinity,minLng=Infinity,maxLng=-Infinity;
@@ -160,131 +541,484 @@ function computeBounds(){
     if(lng<minLng)minLng=lng;
     if(lng>maxLng)maxLng=lng;
   }
-  const padLat=Math.max(0.008,(maxLat-minLat)*0.15);
-  const padLng=Math.max(0.008,(maxLng-minLng)*0.15);
+  const padLat=Math.max(0.004,(maxLat-minLat)*0.12);
+  const padLng=Math.max(0.004,(maxLng-minLng)*0.12);
   return{minLat:minLat-padLat,maxLat:maxLat+padLat,minLng:minLng-padLng,maxLng:maxLng+padLng};
 }
 
-function draw(){
-  const r=canvas.getBoundingClientRect();
-  const w=r.width,h=r.height;
+function resize(){
+  const dpr=window.devicePixelRatio||1;
+  const r=stage.getBoundingClientRect();
+  viewW=Math.max(1,r.width);
+  viewH=Math.max(1,r.height);
+  canvas.width=Math.floor(viewW*dpr);
+  canvas.height=Math.floor(viewH*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+
+function quadPt(x0,y0,cx,cy,x1,y1,t){
+  const u=1-t;
+  return[u*u*x0+2*u*t*cx+t*t*x1,u*u*y0+2*u*t*cy+t*t*y1];
+}
+function controlPt(x0,y0,x1,y1,seed){
+  const dx=x1-x0,dy=y1-y0,len=Math.hypot(dx,dy);
+  if(len<1)return[(x0+x1)/2,(y0+y1)/2];
+  const sign=(seed&1)?1:-1;
+  const bend=Math.min(48,Math.max(10,len*0.16))*sign;
+  return[(x0+x1)/2-(dy/len)*bend,(y0+y1)/2+(dx/len)*bend];
+}
+
+function niceKm(pxPerKm){
+  const steps=[0.2,0.5,1,2,5,10,20];
+  for(const km of steps){
+    const px=km*pxPerKm;
+    if(px>=52&&px<=125)return{km,px};
+  }
+  const km=pxPerKm*5<52?20:0.2;
+  return{km,px:Math.max(36,Math.min(140,km*pxPerKm))};
+}
+
+function drawFrame(now){
+  requestAnimationFrame(drawFrame);
+  if(document.hidden)return;
+  const dt=Math.min(0.05,(now-lastFrame)/1000);
+  lastFrame=now;
+
+  const lerpR=1-Math.exp(-dt*7.5);
+  const lerpC=1-Math.exp(-dt*4.5);
+
+  const tb=targetBounds();
+  if(!cam.ready){
+    Object.assign(cam,tb);
+    cam.ready=true;
+  }else{
+    cam.minLat+=(tb.minLat-cam.minLat)*lerpC;
+    cam.maxLat+=(tb.maxLat-cam.maxLat)*lerpC;
+    cam.minLng+=(tb.minLng-cam.minLng)*lerpC;
+    cam.maxLng+=(tb.maxLng-cam.maxLng)*lerpC;
+  }
+
+  for(const a of riderAnim.values()){
+    const dLat=a.tLat-a.lat,dLng=a.tLng-a.lng;
+    a.lat+=dLat*lerpR;
+    a.lng+=dLng*lerpR;
+    if(Math.hypot(dLat,dLng)>0.00001){a.vy=dLat;a.vx=dLng;}
+  }
+
+  const w=viewW,h=viewH;
   ctx.clearRect(0,0,w,h);
 
-  ctx.strokeStyle='rgba(31,42,56,0.55)';
-  ctx.lineWidth=1;
-  for(let x=0;x<w;x+=48){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();}
-  for(let y=0;y<h;y+=48){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+  const midLat=(cam.minLat+cam.maxLat)/2;
+  const midLng=(cam.minLng+cam.maxLng)/2;
+  const lngScale=Math.max(0.2,Math.cos(midLat*Math.PI/180));
+  const spanLat=Math.max(0.005,cam.maxLat-cam.minLat);
+  const spanLng=Math.max(0.005,(cam.maxLng-cam.minLng)*lngScale);
+  const pad=28;
+  const scale=Math.min((w-pad*2)/spanLng,(h-pad*2)/spanLat);
+  const pxPerKm=scale/111.32;
 
-  const b=computeBounds();
   const proj=(lat,lng)=>[
-    ((lng-b.minLng)/(b.maxLng-b.minLng))*w,
-    h-((lat-b.minLat)/(b.maxLat-b.minLat))*h,
+    w/2+(lng-midLng)*lngScale*scale,
+    h/2-(lat-midLat)*scale,
   ];
 
-  const restMap=new Map(state.restaurants.map(x=>[x.id,x]));
-  const riderMap=new Map(state.riders.map(x=>[x.id,x]));
+  const sc=niceKm(pxPerKm);
+  els.scaleLine.style.width=`${Math.round(sc.px)}px`;
+  els.scaleTxt.textContent=`${sc.km} km`;
 
-  for(const sc of state.surge_cells){
-    if(sc.multiplier<=1)continue;
-    const parts=String(sc.cell).split(':').map(Number);
+  const hasData=state.restaurants.length>0||state.riders.length>0||state.active_orders.length>0;
+  els.emptyMap.classList.toggle('hidden',hasData);
+
+  const hubLat=state.restaurants.length>0
+    ?state.restaurants.reduce((s,r)=>s+r.lat,0)/state.restaurants.length
+    :midLat;
+  const hubLng=state.restaurants.length>0
+    ?state.restaurants.reduce((s,r)=>s+r.lng,0)/state.restaurants.length
+    :midLng;
+  const [hx,hy]=proj(hubLat,hubLng);
+
+  const bgGlow=ctx.createRadialGradient(hx,hy,0,hx,hy,Math.min(w,h)*0.52);
+  bgGlow.addColorStop(0,C.haloGlow);
+  bgGlow.addColorStop(1,'transparent');
+  ctx.fillStyle=bgGlow;
+  ctx.fillRect(0,0,w,h);
+
+  ctx.fillStyle=C.dot;
+  const step=38;
+  const ox=(w%step)/2,oy=(h%step)/2;
+  for(let x=ox;x<w;x+=step){
+    for(let y=oy;y<h;y+=step){
+      ctx.fillRect(x,y,1.2,1.2);
+    }
+  }
+
+  ctx.strokeStyle=C.ring;
+  ctx.lineWidth=1;
+  ctx.font='10px ui-monospace,SFMono-Regular,Menlo,monospace';
+  ctx.fillStyle=C.ringTxt;
+  const ringSet=pxPerKm>140?[0.5,1,2,3]:pxPerKm>65?[1,2,3,5]:[2,5,10];
+  for(const km of ringSet){
+    const r=km*pxPerKm;
+    if(r<26||r>Math.max(w,h)*0.9)continue;
+    ctx.beginPath();
+    ctx.arc(hx,hy,r,0,Math.PI*2);
+    ctx.stroke();
+    ctx.fillText(`${km} km`,hx+r+6,hy+3);
+  }
+
+  for(const zone of state.surge_cells){
+    if(Number(zone.multiplier)<=1)continue;
+    const parts=String(zone.cell).split(':').map(Number);
     if(parts.length!==2||!Number.isFinite(parts[0])||!Number.isFinite(parts[1]))continue;
     const [x1,y1]=proj(parts[0]*0.02,parts[1]*0.02);
     const [x2,y2]=proj((parts[0]+1)*0.02,(parts[1]+1)*0.02);
     const rx=Math.min(x1,x2),ry=Math.min(y1,y2),rw=Math.abs(x2-x1),rh=Math.abs(y2-y1);
-    const alpha=Math.min(0.28,0.08+(sc.multiplier-1)*0.16);
-    ctx.fillStyle=`rgba(255,90,54,${alpha})`;
-    ctx.fillRect(rx,ry,rw,rh);
-    ctx.strokeStyle='rgba(255,90,54,0.45)';
-    ctx.strokeRect(rx,ry,rw,rh);
+    const mult=Number(zone.multiplier);
+    const hot=mult>=1.5;
+    const alpha=Math.min(0.22,0.06+(mult-1)*0.16);
+    ctx.fillStyle=hot?`rgba(244,63,94,${alpha})`:`rgba(245,158,11,${alpha})`;
+    ctx.beginPath();
+    ctx.roundRect(rx,ry,rw,rh,8);
+    ctx.fill();
+    ctx.setLineDash([4,4]);
+    ctx.strokeStyle=hot?'rgba(244,63,94,0.45)':'rgba(245,158,11,0.42)';
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle=hot?C.bad:C.warn;
+    ctx.font='600 10px Inter,ui-sans-serif,system-ui,sans-serif';
+    ctx.fillText(`${mult.toFixed(2)}x`,rx+8,ry+15);
   }
 
+  const restMap=new Map(state.restaurants.map(x=>[x.id,x]));
+  const riderMap=new Map(state.riders.map(x=>[x.id,x]));
+  const dropPoints=[];
+
   for(const o of state.active_orders){
+    if(!Number.isFinite(o.delivery_lat)||!Number.isFinite(o.delivery_lng))continue;
     const [dx,dy]=proj(o.delivery_lat,o.delivery_lng);
     const rest=restMap.get(o.restaurant_id);
     const rd=o.rider_id?riderMap.get(o.rider_id):null;
-    if(rd&&Number.isFinite(rd.lat)&&Number.isFinite(rd.lng)){
-      const [rx,ry]=proj(rd.lat,rd.lng);
+    const ra=o.rider_id?riderAnim.get(o.rider_id):null;
+    const seed=idHash(o.id);
+
+    if(rd&&ra){
+      const [rx,ry]=proj(ra.lat,ra.lng);
+      const [cx,cy]=controlPt(rx,ry,dx,dy,seed);
+      const isBatch=Boolean(o.batch_id);
+      const inTransit=o.status==='PICKED_UP';
+
       ctx.beginPath();
       ctx.moveTo(rx,ry);
-      ctx.lineTo(dx,dy);
-      ctx.strokeStyle=o.batch_id?'rgba(179,136,255,0.45)':'rgba(77,166,255,0.35)';
-      ctx.lineWidth=1.2;
+      ctx.quadraticCurveTo(cx,cy,dx,dy);
+      ctx.strokeStyle=isBatch?C.batchHalo:C.routeIdle;
+      ctx.lineWidth=inTransit?4.5:2.5;
       ctx.stroke();
-    }else if(rest){
-      const [sx,sy]=proj(rest.lat,rest.lng);
+
       ctx.beginPath();
-      ctx.setLineDash([4,4]);
-      ctx.moveTo(sx,sy);
-      ctx.lineTo(dx,dy);
-      ctx.strokeStyle='rgba(245,166,35,0.35)';
-      ctx.lineWidth=1;
+      ctx.moveTo(rx,ry);
+      ctx.quadraticCurveTo(cx,cy,dx,dy);
+      ctx.strokeStyle=isBatch?C.batchCore:C.routeCore;
+      ctx.lineWidth=inTransit?1.25:1;
+      if(!inTransit)ctx.setLineDash([4,4]);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      const speed=inTransit?0.36:0.22;
+      const headT=((now*0.001*speed)+(seed%1000)/1000)%1;
+      const tailLen=inTransit?0.22:0.14;
+      const segs=7;
+      for(let i=0;i<segs;i++){
+        const t0=Math.max(0,headT-tailLen+(tailLen/segs)*i);
+        const t1=Math.max(0,headT-tailLen+(tailLen/segs)*(i+1));
+        if(t1<=t0)continue;
+        const p0=quadPt(rx,ry,cx,cy,dx,dy,t0);
+        const p1=quadPt(rx,ry,cx,cy,dx,dy,t1);
+        const frac=(i+1)/segs;
+        ctx.beginPath();
+        ctx.moveTo(p0[0],p0[1]);
+        ctx.lineTo(p1[0],p1[1]);
+        ctx.strokeStyle=isBatch?C.batchHead:C.primaryHead;
+        ctx.globalAlpha=frac*frac*(inTransit?0.88:0.55);
+        ctx.lineWidth=0.6+frac*1.6;
+        ctx.stroke();
+      }
+      const [px,py]=quadPt(rx,ry,cx,cy,dx,dy,headT);
+      ctx.globalAlpha=inTransit?0.95:0.65;
+      ctx.beginPath();
+      ctx.arc(px,py,inTransit?2:1.5,0,Math.PI*2);
+      ctx.fillStyle=isBatch?C.batchHead:C.primaryHead;
+      ctx.fill();
+      ctx.globalAlpha=1;
+
+      dropPoints.push({x:dx,y:dy,o,color:isBatch?C.batch:C.primary,pulse:false});
+    }else if(rest){
+      const [sx,sy]=proj(rest.lat,rest.lng);
+      const [cx,cy]=controlPt(sx,sy,dx,dy,seed);
+      const waiting=o.status==='READY';
+      ctx.beginPath();
+      ctx.moveTo(sx,sy);
+      ctx.quadraticCurveTo(cx,cy,dx,dy);
+      ctx.setLineDash(waiting?[4,5]:[2,5]);
+      ctx.lineDashOffset=waiting?-(now*0.018):0;
+      ctx.strokeStyle=waiting?C.queueLine:C.prepLine;
+      ctx.lineWidth=waiting?1.15:0.9;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      dropPoints.push({x:dx,y:dy,o,color:waiting?C.warn:C.ringTxt,pulse:waiting});
     }
-    ctx.beginPath();
-    ctx.arc(dx,dy,2.6,0,Math.PI*2);
-    ctx.fillStyle='#f5a623';
-    ctx.fill();
   }
 
-  for(const rest of state.restaurants){
-    const [x,y]=proj(rest.lat,rest.lng);
-    ctx.fillStyle='#ff5a36';
-    ctx.fillRect(x-4,y-4,8,8);
+  for(let i=ripples.length-1;i>=0;i--){
+    const rp=ripples[i];
+    const p=(now-rp.born)/rp.dur;
+    if(p>=1){ripples.splice(i,1);continue;}
+    const ease=1-Math.pow(1-p,3);
+    const [rx,ry]=proj(rp.lat,rp.lng);
+    ctx.beginPath();
+    ctx.arc(rx,ry,4+ease*rp.maxR,0,Math.PI*2);
+    ctx.strokeStyle=rp.color;
+    ctx.globalAlpha=(1-p)*0.5;
+    ctx.lineWidth=1.4*(1-p)+0.4;
+    ctx.stroke();
+    ctx.globalAlpha=1;
   }
 
-  for(const rd of state.riders){
-    if(!Number.isFinite(rd.lat)||!Number.isFinite(rd.lng))continue;
-    const [x,y]=proj(rd.lat,rd.lng);
-    let col='#4b5563';
-    if(rd.is_online){
-      col=rd.active_order_count>1?'#b388ff':rd.active_order_count>0?'#4da6ff':'#2ecc71';
-    }
-    ctx.beginPath();
-    ctx.arc(x,y,rd.is_online?4.2:3,0,Math.PI*2);
-    ctx.fillStyle=col;
-    ctx.fill();
-    if(rd.is_online){
-      ctx.strokeStyle='rgba(11,15,20,0.85)';
+  hitTargets.length=0;
+
+  for(const dp of dropPoints){
+    if(dp.pulse){
+      const p=(now*0.0016+(idHash(dp.o.id)%10)/10)%1;
+      ctx.beginPath();
+      ctx.arc(dp.x,dp.y,3+p*8,0,Math.PI*2);
+      ctx.strokeStyle=dp.color;
+      ctx.globalAlpha=(1-p)*0.32;
       ctx.lineWidth=1;
       ctx.stroke();
+      ctx.globalAlpha=1;
     }
+    ctx.beginPath();
+    ctx.arc(dp.x,dp.y,3.2,0,Math.PI*2);
+    ctx.fillStyle=C.canvas;
+    ctx.fill();
+    ctx.strokeStyle=dp.color;
+    ctx.lineWidth=1.6;
+    ctx.stroke();
+    hitTargets.push({type:'order',x:dp.x,y:dp.y,r:9,data:dp.o});
   }
+
+  const hubClusters=new Map();
+  for(const rest of state.restaurants){
+    if(!Number.isFinite(rest.lat)||!Number.isFinite(rest.lng))continue;
+    const [x,y]=proj(rest.lat,rest.lng);
+    const key=`${Math.round(x/8)}:${Math.round(y/8)}`;
+    let g=hubClusters.get(key);
+    if(!g){g={x,y,items:[]};hubClusters.set(key,g);}
+    g.items.push(rest);
+  }
+  for(const g of hubClusters.values()){
+    const halo=ctx.createRadialGradient(g.x,g.y,2,g.x,g.y,20);
+    halo.addColorStop(0,C.dark?'rgba(249,115,22,0.28)':'rgba(234,88,12,0.20)');
+    halo.addColorStop(1,'transparent');
+    ctx.fillStyle=halo;
+    ctx.beginPath();
+    ctx.arc(g.x,g.y,20,0,Math.PI*2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(g.x,g.y,6.5,0,Math.PI*2);
+    ctx.fillStyle=C.canvas;
+    ctx.fill();
+    ctx.strokeStyle=C.hub;
+    ctx.lineWidth=2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(g.x,g.y,2.8,0,Math.PI*2);
+    ctx.fillStyle=C.hub;
+    ctx.fill();
+    hitTargets.push({type:'hub',x:g.x,y:g.y,r:13,data:g.items});
+  }
+
+  const sortedRiders=[...state.riders].sort((a,b)=>(a.is_online?1:0)-(b.is_online?1:0)||a.active_order_count-b.active_order_count);
+  for(const rd of sortedRiders){
+    const a=riderAnim.get(rd.id);
+    if(!a)continue;
+    const [x,y]=proj(a.lat,a.lng);
+
+    if(rd.is_online&&a.trail.length>1){
+      const col=rd.active_order_count>1?C.batch:rd.active_order_count>0?C.primary:C.ok;
+      for(let i=0;i<a.trail.length;i++){
+        const [tx,ty]=proj(a.trail[i][0],a.trail[i][1]);
+        const nxt=i<a.trail.length-1?proj(a.trail[i+1][0],a.trail[i+1][1]):[x,y];
+        const alpha=((i+1)/a.trail.length)*(rd.active_order_count>0?0.42:0.16);
+        ctx.beginPath();
+        ctx.moveTo(tx,ty);
+        ctx.lineTo(nxt[0],nxt[1]);
+        ctx.strokeStyle=col;
+        ctx.globalAlpha=alpha;
+        ctx.lineWidth=rd.active_order_count>0?1.8:1;
+        ctx.stroke();
+      }
+      ctx.globalAlpha=1;
+    }
+
+    if(!rd.is_online){
+      ctx.beginPath();
+      ctx.arc(x,y,2.2,0,Math.PI*2);
+      ctx.fillStyle=C.offline;
+      ctx.globalAlpha=0.45;
+      ctx.fill();
+      ctx.globalAlpha=1;
+      hitTargets.push({type:'rider',x,y,r:7,data:rd});
+      continue;
+    }
+
+    const busy=rd.active_order_count>0;
+    const batched=rd.active_order_count>1;
+    const col=batched?C.batch:busy?C.primary:C.ok;
+    const rad=batched?4.6:busy?4:2.9;
+
+    if(busy){
+      ctx.beginPath();
+      ctx.arc(x,y,rad+4.5,0,Math.PI*2);
+      ctx.fillStyle=col;
+      ctx.globalAlpha=C.dark?0.18:0.12;
+      ctx.fill();
+      ctx.globalAlpha=1;
+    }
+    ctx.beginPath();
+    ctx.arc(x,y,rad,0,Math.PI*2);
+    ctx.fillStyle=col;
+    ctx.fill();
+    ctx.strokeStyle=C.riderStroke;
+    ctx.lineWidth=busy?1.6:1;
+    ctx.stroke();
+    hitTargets.push({type:'rider',x,y,r:10,data:rd});
+  }
+
+  updateTooltip();
+}
+
+function updateTooltip(){
+  if(!pointer.inside){
+    els.tooltip.classList.remove('show');
+    return;
+  }
+  let best=null,bestD=Infinity;
+  for(let i=hitTargets.length-1;i>=0;i--){
+    const t=hitTargets[i];
+    const d=Math.hypot(pointer.x-t.x,pointer.y-t.y);
+    if(d<=t.r&&d<bestD){best=t;bestD=d;}
+  }
+  if(!best){
+    els.tooltip.classList.remove('show');
+    return;
+  }
+  if(best.type==='rider'){
+    const r=best.data;
+    const st=!r.is_online?'Offline':r.active_order_count>1?'Batched':r.active_order_count>0?'On delivery':'Available';
+    const tone=!r.is_online?'':r.active_order_count>1?'batch':r.active_order_count>0?'blue':'ok';
+    const kmh=Number.isFinite(r.speed_mps)&&r.speed_mps>0?`${(r.speed_mps*3.6).toFixed(1)} km/h`:'Stationary';
+    els.tooltip.innerHTML=`
+      <div class="tt-head"><span>Rider <span class="mono">${esc(shortId(r.id))}</span></span><span class="pill ${tone}">${st}</span></div>
+      <div class="tt-meta">
+        <div class="tt-row"><span>Load</span><span class="mono">${r.active_order_count} / ${r.capacity}</span></div>
+        <div class="tt-row"><span>Speed</span><span class="mono">${kmh}</span></div>
+      </div>`;
+  }else if(best.type==='order'){
+    const o=best.data;
+    const stMap={PLACED:'Pending',ACCEPTED:'Accepted',READY:'Queued',PICKED_UP:'In transit'};
+    const toneMap={READY:'warn',PICKED_UP:o.batch_id?'batch':'blue'};
+    const eta=fmtEta(o.eta_sec);
+    const rows=[`<div class="tt-row"><span>Dispatch</span><span class="mono">${esc(o.dispatch_state)}</span></div>`];
+    if(eta)rows.push(`<div class="tt-row"><span>ETA</span><span class="mono">${eta}</span></div>`);
+    if(Number(o.surge_multiplier)>1)rows.push(`<div class="tt-row"><span>Surge</span><span class="mono">${Number(o.surge_multiplier).toFixed(2)}x</span></div>`);
+    els.tooltip.innerHTML=`
+      <div class="tt-head"><span>Order <span class="mono">${esc(shortId(o.id))}</span></span><span class="pill ${toneMap[o.status]||''}">${stMap[o.status]||esc(o.status)}</span></div>
+      <div class="tt-meta">${rows.join('')}</div>`;
+  }else{
+    const list=best.data;
+    const activeIds=new Set(list.map(x=>x.id));
+    const ordersHere=state.active_orders.filter(o=>activeIds.has(o.restaurant_id)).length;
+    const title=list.length>1?`${list.length} kitchens`:esc(list[0].name||'Kitchen');
+    els.tooltip.innerHTML=`
+      <div class="tt-head"><span>${title}</span><span class="pill warn">Hub</span></div>
+      <div class="tt-meta">
+        <div class="tt-row"><span>Active orders</span><span class="mono">${ordersHere}</span></div>
+      </div>`;
+  }
+  const tw=els.tooltip.offsetWidth||180,th=els.tooltip.offsetHeight||64;
+  let tx=pointer.x+14,ty=pointer.y-th-10;
+  if(tx+tw>viewW-12)tx=pointer.x-tw-14;
+  if(ty<12)ty=pointer.y+14;
+  els.tooltip.style.left=`${Math.max(8,tx)}px`;
+  els.tooltip.style.top=`${Math.max(8,ty)}px`;
+  els.tooltip.classList.add('show');
 }
 
 function render(){
   const sc=state.status_counts||{};
-  els.kPrep.textContent=`${sc.PLACED||0} / ${sc.ACCEPTED||0}`;
-  els.kReady.textContent=String(sc.READY||0);
-  els.kPicked.textContent=String(sc.PICKED_UP||0);
-  els.kDeliv.textContent=String(sc.DELIVERED||0);
+  const placed=Number(sc.PLACED||0),accepted=Number(sc.ACCEPTED||0);
+  const ready=Number(sc.READY||0),picked=Number(sc.PICKED_UP||0);
+  const delivered=Number(sc.DELIVERED||0);
   const online=state.riders.filter(r=>r.is_online).length;
-  els.kRiders.textContent=`${online}/${state.riders.length}`;
-  els.kBatch.textContent=String(state.batched_orders||0);
+  const busy=state.riders.filter(r=>r.is_online&&r.active_order_count>0).length;
+  const batched=Number(state.batched_orders||0);
   const dup=Number(state.double_assignments||0);
+
+  els.kPrep.innerHTML=`${placed} <span class="dim">/ ${accepted}</span>`;
+  els.kReady.textContent=String(ready);
+  els.mReady.className=`metric${ready>0?' is-warn':''}`;
+  els.kPicked.textContent=String(picked);
+  els.mPicked.className=`metric${picked>0?' is-blue':''}`;
+  els.kDeliv.textContent=String(delivered);
+  els.kRiders.innerHTML=`${online} <span class="dim">/ ${state.riders.length}</span>`;
+  els.kBusySub.textContent=`${busy} active ${busy===1?'rider':'riders'}`;
+  els.kBatch.textContent=String(batched);
+  els.mBatch.className=`metric${batched>0?' is-batch':''}`;
   els.kDup.textContent=String(dup);
-  els.kDupCard.className=`kpi ${dup>0?'bad':'ok'}`;
-  els.upd.textContent=new Date(state.generated_at||Date.now()).toLocaleTimeString();
+  els.mDup.className=`metric${dup>0?' is-bad':' is-ok'}`;
+  els.clockTxt.textContent=fmtTime(state.generated_at||Date.now());
 
   const maxS=Math.max(1,...(state.surge_cells||[]).map(c=>Number(c.multiplier||1)));
-  els.surgeMax.textContent=`${maxS.toFixed(2)}x max`;
-  const activeSurge=(state.surge_cells||[]).filter(c=>c.multiplier>1||c.waiting_orders>0);
-  els.surgeList.innerHTML=activeSurge.length===0
-    ?'<div class="empty">All cells nominal (1.0x)</div>'
-    :activeSurge.map(c=>`<div class="item"><div class="row"><span class="mono">${esc(c.cell)}</span><span class="tag SURGE">${Number(c.multiplier).toFixed(2)}x</span></div><div class="mono">waiting:${c.waiting_orders} free:${c.free_riders} ratio:${c.ratio}</div></div>`).join('');
+  els.surgeMax.textContent=`${maxS.toFixed(2)}x peak`;
+  els.surgeMax.className=`panel-meta mono${maxS>=1.5?' bad':maxS>1?' warn':''}`;
 
-  const feed=liveFeed.length>0?liveFeed:(state.recent_events||[]);
-  els.evCount.textContent=String(feed.length);
-  els.evList.innerHTML=feed.length===0
-    ?'<div class="empty">No events yet</div>'
-    :feed.slice(0,40).map(e=>{
-      const status=e.to_status||e.status||'';
-      const label=e.event_type||e.type||'EVENT';
-      const ts=e.created_at||e.ts||'';
-      return `<div class="item"><div class="row"><strong>${esc(label)}</strong><span class="tag ${esc(status)}">${esc(status||'OPS')}</span></div><div class="row mono"><span>${esc(shortId(e.order_id||e.rider_id))}</span><span>${ts?esc(new Date(ts).toLocaleTimeString()):''}</span></div></div>`;
+  const zones=(state.surge_cells||[]).filter(c=>Number(c.multiplier)>1||Number(c.waiting_orders)>0);
+  els.surgeList.innerHTML=zones.length===0
+    ?'<div class="empty-rail">All zones balanced (1.00x)</div>'
+    :zones.map(c=>{
+      const mult=Number(c.multiplier||1);
+      const ratio=Number(c.ratio||0);
+      const tone=mult>=1.5?'bad':mult>1?'warn':'';
+      const pct=Math.max(4,Math.min(100,Math.round(ratio*50)));
+      return `<div class="zone-row">
+        <div class="zone-top">
+          <span class="zone-id mono">${esc(c.cell)}</span>
+          <span class="pill ${tone}">${mult.toFixed(2)}x</span>
+        </div>
+        <div class="zone-bar"><div class="zone-fill ${tone}" style="width:${pct}%"></div></div>
+        <div class="zone-stats"><span>${Number(c.waiting_orders||0)} waiting · ${Number(c.free_riders||0)} free</span><span class="mono">${ratio.toFixed(2)}</span></div>
+      </div>`;
     }).join('');
 
-  draw();
+  const raw=liveFeed.length>0?liveFeed:(state.recent_events||[]);
+  const filtered=raw.map(e=>({e,h:humanizeEvent(e)})).filter(x=>activeFilter==='all'||x.h.cat===activeFilter);
+  els.evList.innerHTML=filtered.length===0
+    ?'<div class="empty-rail">No matching activity</div>'
+    :filtered.slice(0,40).map(({e,h})=>{
+      const ref=shortId(e.order_id||e.rider_id);
+      const ts=fmtTime(e.created_at||e.ts);
+      return `<div class="ev-row">
+        <i class="ev-dot ${h.tone}"></i>
+        <div>
+          <div class="ev-title">${esc(h.title)}</div>
+          <div class="ev-sub"><span class="mono">${esc(ref)}</span></div>
+        </div>
+        <div class="ev-right">
+          <span class="pill ${h.tone}">${esc(h.pill)}</span>
+          <span class="ev-time mono">${esc(ts)}</span>
+        </div>
+      </div>`;
+    }).join('');
 }
 
 async function fetchSnapshot(){
@@ -292,6 +1026,7 @@ async function fetchSnapshot(){
     const res=await fetch('/api/ops/snapshot');
     if(!res.ok)return;
     state=await res.json();
+    syncRiderTargets();
     if(liveFeed.length===0&&Array.isArray(state.recent_events)){
       liveFeed=state.recent_events.slice(0,40);
     }
@@ -308,14 +1043,19 @@ function scheduleRefresh(){
 }
 
 function connectStream(){
-  const es=new EventSource('/api/ops/stream');
-  es.onopen=()=>{
-    els.dot.classList.add('live');
-    els.conn.textContent='live';
-  };
+  if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null;}
+  if(es)es.close();
+  setConn('','Connecting');
+  es=new EventSource('/api/ops/stream');
+  es.onopen=()=>setConn('live','Live');
+  es.addEventListener('connected',()=>setConn('live','Live'));
   es.onerror=()=>{
-    els.dot.classList.remove('live');
-    els.conn.textContent='reconnecting';
+    if(!es||es.readyState===EventSource.CLOSED){
+      setConn('offline','Offline');
+      reconnectTimer=setTimeout(connectStream,3000);
+    }else{
+      setConn('','Reconnecting');
+    }
   };
   es.addEventListener('ops',msg=>{
     try{
@@ -327,23 +1067,51 @@ function connectStream(){
           rd.lng=ev.lng;
           rd.is_online=true;
           if(ev.active_count!==undefined)rd.active_order_count=ev.active_count;
-          draw();
+          syncRiderTargets();
         }
         return;
       }
+      const type=ev.event_type||ev.type;
+      if(type==='OFFER_CREATED'||type==='RIDER_ASSIGNED'){
+        const ord=state.active_orders.find(x=>x.id===ev.order_id);
+        const rest=ord?state.restaurants.find(x=>x.id===ord.restaurant_id):state.restaurants[0];
+        if(rest)spawnRipple(rest.lat,rest.lng,C.primary,42);
+      }else if(type==='ORDER_PLACED'){
+        const rest=state.restaurants[0];
+        if(rest)spawnRipple(rest.lat,rest.lng,C.hub,30);
+      }
       liveFeed.unshift(ev);
-      if(liveFeed.length>50)liveFeed.length=50;
+      if(liveFeed.length>60)liveFeed.length=60;
       render();
       scheduleRefresh();
     }catch{}
   });
 }
 
+for(const btn of document.querySelectorAll('.tab')){
+  btn.addEventListener('click',()=>{
+    for(const b of document.querySelectorAll('.tab'))b.classList.remove('active');
+    btn.classList.add('active');
+    activeFilter=btn.dataset.filter||'all';
+    render();
+  });
+}
+
+stage.addEventListener('mousemove',e=>{
+  const r=stage.getBoundingClientRect();
+  pointer.x=e.clientX-r.left;
+  pointer.y=e.clientY-r.top;
+  pointer.inside=true;
+});
+stage.addEventListener('mouseleave',()=>{pointer.inside=false;});
+
 window.addEventListener('resize',resize);
+window.addEventListener('beforeunload',()=>{if(es)es.close();});
 resize();
 void fetchSnapshot();
 setInterval(()=>void fetchSnapshot(),5000);
 connectStream();
+requestAnimationFrame(drawFrame);
 </script>
 </body>
 </html>
