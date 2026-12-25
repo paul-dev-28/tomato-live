@@ -41,48 +41,48 @@ interface ActiveOrderRow{
 
 export async function relayOutbox(){
   const client=await pool.connect();
-  const claimed:{id:string;order_id:string;dispatch_version:number}[]=[];
+  const publishedIds:string[]=[];
   try{
     await client.query('BEGIN');
-    const res=await client.query<{id:string;order_id:string;dispatch_version:number}>(
-      `SELECT id,order_id,dispatch_version
-       FROM dispatch_outbox
-       WHERE published_at IS NULL
-       ORDER BY id ASC
-       FOR UPDATE SKIP LOCKED
+    const res=await client.query<{id:string;order_id:string;dispatch_version:number;attempt_no:string}>(
+      `SELECT o.id,o.order_id,o.dispatch_version,
+              (SELECT COUNT(*)+1 FROM dispatch_offers d WHERE d.order_id=o.order_id) AS attempt_no
+       FROM dispatch_outbox o
+       WHERE o.published_at IS NULL
+       ORDER BY o.id ASC
+       FOR UPDATE OF o SKIP LOCKED
        LIMIT 50`,
     );
     if(res.rows.length===0){
       await client.query('COMMIT');
       return 0;
     }
-    const ids=res.rows.map(r=>r.id);
-    await client.query(
-      'UPDATE dispatch_outbox SET published_at=NOW() WHERE id=ANY($1::bigint[])',
-      [ids],
-    );
-    claimed.push(...res.rows);
+    for(const row of res.rows){
+      try{
+        await dispatchQueue.add(
+          'assign',
+          {orderId:row.order_id,dispatchVersion:row.dispatch_version,attemptNo:Number(row.attempt_no),retryCount:0},
+          {jobId:`dispatch-${row.order_id}-${row.dispatch_version}`},
+        );
+        publishedIds.push(row.id);
+      }catch(err){
+        logger.error({err,outboxId:row.id,orderId:row.order_id},'outbox enqueue failed, will retry');
+      }
+    }
+    if(publishedIds.length>0){
+      await client.query(
+        'UPDATE dispatch_outbox SET published_at=NOW() WHERE id=ANY($1::bigint[])',
+        [publishedIds],
+      );
+    }
     await client.query('COMMIT');
+    return publishedIds.length;
   }catch(err){
     await client.query('ROLLBACK');
     throw err;
   }finally{
     client.release();
   }
-
-  for(const row of claimed){
-    const attemptRes=await pool.query<{cnt:string}>(
-      'SELECT COUNT(*) AS cnt FROM dispatch_offers WHERE order_id=$1',
-      [row.order_id],
-    );
-    const attemptNo=Number(attemptRes.rows[0]?.cnt??0)+1;
-    await dispatchQueue.add(
-      'assign',
-      {orderId:row.order_id,dispatchVersion:row.dispatch_version,attemptNo,retryCount:0},
-      {jobId:`dispatch-${row.order_id}-${row.dispatch_version}`},
-    );
-  }
-  return claimed.length;
 }
 
 async function processDispatch(job:Job<DispatchJobData>){
@@ -122,7 +122,7 @@ async function processDispatch(job:Job<DispatchJobData>){
   const nowMs=Date.now();
   const cutoffMs=nowMs-env.RIDER_OFFLINE_SEC*1000;
 
-  let chosen:{riderId:string;score:number;batched:boolean;distKm:number}|null=null;
+  let candidates:{riderId:string;score:number;batched:boolean;distKm:number}[]=[];
 
   for(const radiusKm of radii){
     const raw=await redis.geosearch(
@@ -219,15 +219,16 @@ async function processDispatch(job:Job<DispatchJobData>){
         }
       }
 
-      if(!chosen||score<chosen.score){
-        chosen={riderId:cand.id,score,batched,distKm};
-      }
+      candidates.push({riderId:cand.id,score,batched,distKm});
     }
 
-    if(chosen)break;
+    if(candidates.length>0){
+      candidates.sort((a,b)=>a.score-b.score);
+      break;
+    }
   }
 
-  if(!chosen){
+  if(candidates.length===0){
     const nextRetry=retryCount+1;
     await pool.query(
       `UPDATE orders SET dispatch_state=$2,surge_multiplier=$3,updated_at=NOW() WHERE id=$1 AND status='READY' AND rider_id IS NULL`,
@@ -258,45 +259,46 @@ async function processDispatch(job:Job<DispatchJobData>){
     return {offered:false,reason:'NO_RIDER_AVAILABLE',retry:nextRetry};
   }
 
+  let chosen:typeof candidates[number]|null=null;
   let offerId:string|null=null;
   let expiresAt:Date|null=null;
-  let raceRetry=false;
-  const client=await pool.connect();
-  try{
-    await client.query('BEGIN');
-    const lockRes=await client.query<{status:string;rider_id:string|null;dispatch_version:number}>(
-      'SELECT status,rider_id,dispatch_version FROM orders WHERE id=$1 FOR UPDATE',
-      [orderId],
-    );
-    const locked=lockRes.rows[0];
-    if(!locked||locked.status!=='READY'||locked.rider_id!==null||locked.dispatch_version!==dispatchVersion){
-      await client.query('ROLLBACK');
-      return {skipped:true};
-    }
 
-    const rdLock=await client.query<{is_online:boolean;active_order_count:number;capacity:number}>(
-      `SELECT is_online,active_order_count,capacity FROM riders WHERE id=$1 FOR UPDATE`,
-      [chosen.riderId],
-    );
-    const pendingCheck=await client.query(
-      `SELECT 1 FROM dispatch_offers WHERE rider_id=$1 AND status='PENDING' AND expires_at>NOW() LIMIT 1`,
-      [chosen.riderId],
-    );
-    const rState=rdLock.rows[0];
-    const hasPending=(pendingCheck.rowCount??0)>0;
-    if(!rState||!rState.is_online||rState.active_order_count>=rState.capacity||hasPending){
-      await client.query('ROLLBACK');
-      raceRetry=true;
-    }else{
+  for(const pick of candidates.slice(0,5)){
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      const lockRes=await client.query<{status:string;rider_id:string|null;dispatch_version:number}>(
+        'SELECT status,rider_id,dispatch_version FROM orders WHERE id=$1 FOR UPDATE',
+        [orderId],
+      );
+      const locked=lockRes.rows[0];
+      if(!locked||locked.status!=='READY'||locked.rider_id!==null||locked.dispatch_version!==dispatchVersion){
+        await client.query('ROLLBACK');
+        return {skipped:true};
+      }
+      const rdLock=await client.query<{is_online:boolean;active_order_count:number;capacity:number}>(
+        `SELECT is_online,active_order_count,capacity FROM riders WHERE id=$1 FOR UPDATE`,
+        [pick.riderId],
+      );
+      const pendingCheck=await client.query(
+        `SELECT 1 FROM dispatch_offers WHERE rider_id=$1 AND status='PENDING' AND expires_at>NOW() LIMIT 1`,
+        [pick.riderId],
+      );
+      const rState=rdLock.rows[0];
+      const hasPending=(pendingCheck.rowCount??0)>0;
+      if(!rState||!rState.is_online||rState.active_order_count>=rState.capacity||hasPending){
+        await client.query('ROLLBACK');
+        continue;
+      }
       const offRes=await client.query<{id:string;expires_at:Date}>(
         `INSERT INTO dispatch_offers(order_id,rider_id,attempt_no,status,expires_at)
          VALUES($1,$2,$3,'PENDING',NOW()+make_interval(secs=>$4))
          RETURNING id,expires_at`,
-        [orderId,chosen.riderId,attemptNo,env.OFFER_TIMEOUT_SEC],
+        [orderId,pick.riderId,attemptNo,env.OFFER_TIMEOUT_SEC],
       );
       offerId=offRes.rows[0]!.id;
       expiresAt=offRes.rows[0]!.expires_at;
-
+      chosen=pick;
       await client.query(
         `UPDATE orders SET dispatch_state='OFFERING',surge_multiplier=$2,updated_at=NOW() WHERE id=$1`,
         [orderId,surge.multiplier],
@@ -308,26 +310,27 @@ async function processDispatch(job:Job<DispatchJobData>){
           orderId,
           JSON.stringify({
             offer_id:offerId,
-            rider_id:chosen.riderId,
+            rider_id:pick.riderId,
             attempt_no:attemptNo,
-            distance_km:Number(chosen.distKm.toFixed(2)),
-            batched_candidate:chosen.batched,
+            distance_km:Number(pick.distKm.toFixed(2)),
+            batched_candidate:pick.batched,
             surge_multiplier:surge.multiplier,
           }),
         ],
       );
       await client.query('COMMIT');
+      break;
+    }catch(err){
+      await client.query('ROLLBACK');
+      const code=(err as {code?:string})?.code;
+      if(code==='23505')return {skipped:true,reason:'offer_conflict'};
+      throw err;
+    }finally{
+      client.release();
     }
-  }catch(err){
-    await client.query('ROLLBACK');
-    const code=(err as {code?:string})?.code;
-    if(code==='23505')return {skipped:true,reason:'offer_conflict'};
-    throw err;
-  }finally{
-    client.release();
   }
 
-  if(raceRetry){
+  if(!chosen||!offerId||!expiresAt){
     if(retryCount<MAX_RETRIES){
       await dispatchQueue.add(
         'assign',
@@ -337,7 +340,6 @@ async function processDispatch(job:Job<DispatchJobData>){
     }
     return {skipped:true,reason:'rider_taken_in_race'};
   }
-  if(!offerId||!expiresAt)return {skipped:true};
 
   await timeoutQueue.add(
     'expire',

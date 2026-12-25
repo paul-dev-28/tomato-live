@@ -204,7 +204,16 @@ export async function opsRoutes(app:FastifyInstance){
     const statusCounts:Record<string,number>={PLACED:0,ACCEPTED:0,READY:0,PICKED_UP:0,DELIVERED:0,CANCELLED:0};
     for(const row of countsRes.rows)statusCounts[row.status]=Number(row.cnt);
 
-    const surgeKeys=await redis.keys('surge:cell:*');
+    const surgeKeys:string[]=[];
+    let cursor='0';
+    do{
+      const [nextCursor,batch]=await redis.scan(cursor,'MATCH','surge:cell:*','COUNT',100);
+      cursor=nextCursor;
+      for(const k of batch){
+        surgeKeys.push(k);
+        if(surgeKeys.length>=50)break;
+      }
+    }while(cursor!=='0'&&surgeKeys.length<50);
     const surgeCells:{cell:string;waiting_orders:number;free_riders:number;ratio:number;multiplier:number}[]=[];
     if(surgeKeys.length>0){
       const pipe=redis.pipeline();
